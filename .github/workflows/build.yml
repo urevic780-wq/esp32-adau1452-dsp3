@@ -1,0 +1,47 @@
+name: Build ESP32-S3 DSP Firmware
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Arduino CLI
+        uses: arduino/setup-arduino-cli@v2
+
+      - name: Install ESP32 core and libraries
+        run: |
+          mkdir -p ~/.arduino15
+          echo "board_manager:" > ~/.arduino15/arduino-cli.yaml
+          echo "  additional_urls:" >> ~/.arduino15/arduino-cli.yaml
+          echo "    - https://github.io" >> ~/.arduino15/arduino-cli.yaml
+          arduino-cli core update-index
+          arduino-cli core install esp32:esp32
+          arduino-cli lib install "Adafruit GFX Library"
+          arduino-cli lib install "Adafruit ST7735 and ST7789 Library"
+          arduino-cli lib install "IRremoteESP8266"
+
+      - name: Prepare sketch folder and fix names
+        run: |
+          mkdir -p build_src/DSP_Controller
+          cp *.ino *.h build_src/DSP_Controller/
+          cp dsp_sal_IC_1.h build_src/DSP_Controller/dsp_IC_1.h
+          cp dsp_sal_IC_1_PARAM.h build_src/DSP_Controller/dsp_IC_1_PARAM.h
+          cp dsp_sal_IC_1_REG.h build_src/DSP_Controller/dsp_IC_1_REG.h
+          sed -i 's/дсп_IC_1_REG.h/dsp_IC_1_REG.h/g' build_src/DSP_Controller/dsp_IC_1.h
+
+      - name: Compile Firmware
+        run: |
+          arduino-cli compile --fqbn esp32:esp32:esp32s3:FlashSize=16M,PartitionScheme=app3M_fat9M_16MB,PSRAM=opi --output-dir ./firmware_out build_src/DSP_Controller
+
+      - name: Upload Firmware Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ESP32-S3-DSP-Firmware
+          path: ./firmware_out/*.bin
