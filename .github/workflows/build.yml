@@ -1,0 +1,60 @@
+name: Build ESP32-S3 DSP Firmware
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install PlatformIO
+        run: pip install -U platformio
+
+      - name: Prepare PlatformIO project
+        run: |
+          mkdir -p pio_proj/src
+          cp *.ino *.h pio_proj/src/
+          cp dsp_sal_IC_1.h pio_proj/src/dsp_IC_1.h
+          cp dsp_sal_IC_1_PARAM.h pio_proj/src/dsp_IC_1_PARAM.h
+          cp dsp_sal_IC_1_REG.h pio_proj/src/dsp_IC_1_REG.h
+          python3 -c '
+          p = "pio_proj/src/dsp_IC_1.h"
+          data = open(p, "rb").read()
+          data = data.replace(b"\xd0\xb4\xd1\x81\xd0\xbf_IC_1_REG.h", b"dsp_IC_1_REG.h")
+          data = data.replace(b"\xe4\xf1\xef_IC_1_REG.h", b"dsp_IC_1_REG.h")
+          open(p, "wb").write(data)
+          '
+          cat << 'EOF' > pio_proj/platformio.ini
+          [env:esp32s3]
+          platform = espressif32
+          board = esp32-s3-devkitc-1
+          framework = arduino
+          board_build.arduino.memory_type = qio_opi
+          board_build.flash_mode = qio
+          board_build.psram_type = opi
+          board_upload.flash_size = 16MB
+          board_build.partitions = default_16MB.csv
+          lib_deps =
+            adafruit/Adafruit GFX Library
+            adafruit/Adafruit ST7735 and ST7789 Library
+            crankyoldgit/IRremoteESP8266
+          EOF
+
+      - name: Compile Firmware
+        run: pio run -d pio_proj
+
+      - name: Upload Firmware Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ESP32-S3-DSP-Firmware
+          path: pio_proj/.pio/build/esp32s3/*.bin
