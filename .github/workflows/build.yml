@@ -1,0 +1,61 @@
+name: Build ESP32-S3 DSP Firmware
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install PlatformIO
+        run: pip install -U platformio
+
+      - name: Prepare PlatformIO project
+        run: |
+          mkdir -p pio_proj/src
+          cp DSP_Controller.ino SigmaStudioFW.h Web_UI.h pio_proj/src/
+          [ -f dsp_IC_1.h ] && cp dsp_IC_1.h pio_proj/src/dsp_IC_1.h
+          [ -f dsp_IC_1_PARAM.h ] && cp dsp_IC_1_PARAM.h pio_proj/src/dsp_IC_1_PARAM.h
+          [ -f dsp_IC_1_REG.h ] && cp dsp_IC_1_REG.h pio_proj/src/dsp_IC_1_REG.h
+          [ -f dsp_sal_IC_1.h ] && cp dsp_sal_IC_1.h pio_proj/src/dsp_IC_1.h
+          [ -f dsp_sal_IC_1_PARAM.h ] && cp dsp_sal_IC_1_PARAM.h pio_proj/src/dsp_IC_1_PARAM.h
+          [ -f dsp_sal_IC_1_REG.h ] && cp dsp_sal_IC_1_REG.h pio_proj/src/dsp_IC_1_REG.h
+          cp pio_proj/src/dsp_IC_1.h pio_proj/src/dsp_sal_IC_1.h
+          cp pio_proj/src/dsp_IC_1_PARAM.h pio_proj/src/dsp_sal_IC_1_PARAM.h
+          cp pio_proj/src/dsp_IC_1_REG.h pio_proj/src/dsp_sal_IC_1_REG.h
+          cp pio_proj/src/dsp_IC_1_REG.h "pio_proj/src/дсп_IC_1_REG.h"
+          grep -q ')=====";' pio_proj/src/Web_UI.h || printf '\n)=====";\n#endif\n' >> pio_proj/src/Web_UI.h
+          cat << 'EOF' > pio_proj/platformio.ini
+          [env:esp32s3]
+          platform = espressif32
+          board = esp32-s3-devkitc-1
+          framework = arduino
+          board_build.arduino.memory_type = qio_opi
+          board_build.flash_mode = qio
+          board_build.psram_type = opi
+          board_upload.flash_size = 16MB
+          board_build.partitions = default_16MB.csv
+          lib_deps =
+            adafruit/Adafruit GFX Library
+            adafruit/Adafruit ST7735 and ST7789 Library
+            crankyoldgit/IRremoteESP8266
+          EOF
+
+      - name: Compile Firmware
+        run: pio run -d pio_proj
+
+      - name: Upload Firmware Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ESP32-S3-DSP-Firmware
+          path: pio_proj/.pio/build/esp32s3/*.bin
