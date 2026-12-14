@@ -376,3 +376,111 @@ function togglePower() {
   b.className = pwrState ? 'pwr-on' : ''; b.innerText = pwrState ? 'POWER ON' : 'STANDBY';
   fetch('/api/cmd?c=power');
 }
+function setDelay(ch, v) {
+  fetch('/api/del?ch=' + ch + '&v=' + v);
+}
+
+function loadPreset(p) {
+  curPreset = p;
+  for (let i = 0; i < 4; i++) document.getElementById('pr' + i).classList.toggle('active', i === p);
+  fetch('/api/preset?load=' + p)
+    .then(r => r.json())
+    .then(d => {
+      if (d.ss !== undefined) { document.getElementById('ssFreq').value = d.ss; document.getElementById('ssVal').innerText = d.ss + ' Гц'; }
+      if (d.slp !== undefined) { document.getElementById('slpFreq').value = d.slp; document.getElementById('slpVal').innerText = d.slp + ' Гц'; }
+      if (d.sph !== undefined) {
+        subPh = d.sph;
+        const b = document.getElementById('btnSubPh');
+        b.classList.toggle('active', subPh === 1);
+        b.innerText = '🔄 ФАЗА САБА: ' + (subPh ? '180°' : '0°');
+      }
+      if (d.hpf) chHpf = d.hpf;
+      if (d.lpf) chLpf = d.lpf;
+      if (d.cph) chPh = d.cph;
+      if (d.eq) eqData = d.eq;
+      syncXoChUI();
+      syncBandInputs();
+      renderPills();
+      drawEQGraph();
+    });
+}
+
+function savePreset() {
+  fetch('/api/preset?save=' + curPreset).then(() => alert('Пресет ' + (curPreset + 1) + ' сохранён в ESP32!'));
+}
+
+const btnActionsList = [
+  '0: Питание (Power)', '1: Вход по кругу', '2: Mute', '3: Пресет по кругу',
+  '4: Пресет 1', '5: Пресет 2', '6: Пресет 3', '7: Пресет 4',
+  '8: Саб +1 дБ', '9: Саб -1 дБ', '10: Вход Аналог', '11: Вход BT LDAC', '12: Вход Оптика'
+];
+const defBtnAct =;
+
+function initPanelButtons() {
+  const box = document.getElementById('btnMapContainer');
+  box.innerHTML = '';
+  for (let i = 0; i < 10; i++) {
+    const wrap = document.createElement('div');
+    const lbl = document.createElement('label');
+    lbl.innerText = 'Кнопка ' + (i + 1);
+    const sel = document.createElement('select');
+    btnActionsList.forEach((txt, idx) => {
+      const opt = document.createElement('option');
+      opt.value = idx;
+      opt.innerText = txt;
+      if (idx === defBtnAct[i]) opt.selected = true;
+      sel.appendChild(opt);
+    });
+    sel.onchange = () => fetch('/api/btnmap?b=' + i + '&a=' + sel.value);
+    wrap.appendChild(lbl);
+    wrap.appendChild(sel);
+    box.appendChild(wrap);
+  }
+}
+
+const irCmdNames = [
+  'Громкость +', 'Громкость -', 'Саб +', 'Саб -', 'Mute', 'Power',
+  'Вход (Круг)', 'Вход Аналог', 'Вход BT', 'Вход Оптика',
+  'Пресет 1', 'Пресет 2', 'Пресет 3', 'Пресет 4'
+];
+
+function initIRButtons() {
+  const box = document.getElementById('irBtnContainer');
+  box.innerHTML = '';
+  irCmdNames.forEach((name, idx) => {
+    const btn = document.createElement('button');
+    btn.innerText = (idx + 1) + ': ' + name;
+    btn.onclick = () => {
+      document.getElementById('irStatus').innerText = '⏳ Ожидание сигнала пульта для: ' + name + '...';
+      fetch('/api/ir?learn=' + idx);
+    };
+    box.appendChild(btn);
+  });
+}
+
+function uploadOTA(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const st = document.getElementById('otaStatus');
+  st.innerText = 'Загрузка прошивки: ' + file.name + '...';
+  const fd = new FormData();
+  fd.append('update', file);
+  fetch('/update', { method: 'POST', body: fd })
+    .then(r => r.text())
+    .then(t => { st.innerText = (t === 'OK') ? '✅ Готово! ESP32 перезагружается...' : '❌ Ошибка обновления!'; })
+    .catch(() => { st.innerText = '❌ Ошибка соединения при загрузке.'; });
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+  initPanelButtons();
+  initIRButtons();
+  syncBandInputs();
+  renderPills();
+  resizeCanvas();
+});
+</script>
+</body>
+</html>
+)=====";
+
+#endif
